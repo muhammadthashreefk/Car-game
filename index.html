@@ -1,0 +1,242 @@
+Game 
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ultimate Car Racing Pro</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        body { text-align: center; background-color: #1a1a1a; color: white; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; overflow: hidden; }
+        .header { background: #333; padding: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+        h2 { margin: 5px 0; color: #dcfd8b; font-size: 20px; }
+        canvas { background: #333; border: 4px solid #555; display: block; margin: 5px auto; max-width: 95vw; height: auto; border-radius: 10px; }
+        
+        /* Menu Overlay */
+        .menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+                background: rgba(0,0,0,0.95); padding: 30px; border-radius: 20px; z-index: 100; 
+                width: 80%; border: 3px solid #bc84ee; box-shadow: 0 0 30px rgba(188, 132, 238, 0.4); }
+        
+        button { padding: 15px 25px; font-size: 18px; margin: 10px; cursor: pointer; border: none; border-radius: 10px; font-weight: bold; }
+        .btn-next { background: #2ecc71; color: white; }
+        .btn-retry { background: #e74c3c; color: white; }
+        .btn-start { background: #bc84ee; color: white; padding: 20px 40px; font-size: 22px; }
+
+        /* Controls */
+        .controls { display: flex; justify-content: center; gap: 40px; margin-top: 10px; padding-bottom: 20px; }
+        .control-btn { background: #444; width: 80px; height: 80px; border-radius: 50%; color: white; font-size: 30px; 
+                       border: 4px solid #666; display: flex; align-items: center; justify-content: center; 
+                       user-select: none; -webkit-tap-highlight-color: transparent; }
+        .control-btn:active { background: #bc84ee; border-color: white; transform: scale(0.9); }
+        
+        #victory-flower { display: none; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>Level: <span id="level-num">1</span> | Score: <span id="score-val">0</span> / <span id="target-val">3000</span></h2>
+</div>
+
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+
+<div class="controls">
+    <div class="control-btn" id="leftBtn">◀</div>
+    <div class="control-btn" id="rightBtn">▶</div>
+</div>
+
+<div id="gameMenu" class="menu">
+    <h1 id="menuTitle">റെഡി ആണോ?</h1>
+    <p id="menuMsg">ലെവൽ 1: 3000 പോയിന്റ് എടുക്കുക</p>
+    <button id="startBtn" class="btn-start" onclick="startGame()">കളി തുടങ്ങാം</button>
+    <button id="nextBtn" class="btn-next" style="display:none;" onclick="nextLevel()">അടുത്ത ലെവൽ</button>
+    <button id="retryBtn" class="btn-retry" style="display:none;" onclick="resetGame()">വീണ്ടും ശ്രമിക്കുക</button>
+</div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const menu = document.getElementById("gameMenu");
+
+    // Game Constants & State
+    let carX = 180, carY = 480;
+    let score = 0, level = 1, gameRunning = false;
+    let enemies = [];
+    
+    // Level settings (ദൈർഘ്യം കൂട്ടിയത്)
+    const levelConfigs = {
+        1: { target: 3000, speed: 2.5, traffic: 0.02 },
+        2: { target: 5000, speed: 4.0, traffic: 0.035 },
+        3: { target: 10000, speed: 6.0, traffic: 0.05 }
+    };
+
+    // കൺട്രോൾസ് ഫിക്സ്
+    function moveLeft(e) { e.preventDefault(); if(carX > 30) carX -= 60; }
+    function moveRight(e) { e.preventDefault(); if(carX < 310) carX += 60; }
+
+    const lBtn = document.getElementById("leftBtn");
+    const rBtn = document.getElementById("rightBtn");
+
+    lBtn.addEventListener("touchstart", moveLeft);
+    rBtn.addEventListener("touchstart", moveRight);
+    if (!('ontouchstart' in window)) {
+        lBtn.onclick = moveLeft;
+        rBtn.onclick = moveRight;
+    }
+
+    function spawnEnemy() {
+        let config = levelConfigs[level];
+        if (Math.random() < config.traffic) {
+            enemies.push({ 
+                x: Math.random() * 320 + 20, 
+                y: -100, 
+                w: 45, h: 85, 
+                speed: config.speed + Math.random() * 2,
+                color: `hsl(${Math.random() * 360}, 70%, 50%)`
+            });
+        }
+    }
+
+    function drawCar(x, y, color, isPlayer) {
+        // Body
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, 40, 75);
+        // Windows
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
+        ctx.fillRect(x+5, y+15, 30, 18);
+        // Tires
+        ctx.fillStyle = "black";
+        ctx.fillRect(x-5, y+10, 6, 18); ctx.fillRect(x+39, y+10, 6, 18);
+        ctx.fillRect(x-5, y+50, 6, 18); ctx.fillRect(x+39, y+50, 6, 18);
+        if(isPlayer) {
+            ctx.fillStyle = "yellow";
+            ctx.fillRect(x+5, y, 8, 4); ctx.fillRect(x+27, y, 8, 4);
+        }
+    }
+
+    function drawVictoryFlower() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const centerX = 200, centerY = 300;
+        
+        // Petals (പൂവ്)
+        for(let i = 0; i < 8; i++) {
+            ctx.beginPath();
+            ctx.fillStyle = "#ff4d94";
+            ctx.ellipse(centerX + Math.cos(i) * 50, centerY + Math.sin(i) * 50, 60, 30, i, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.strokeStyle = "white";
+            ctx.stroke();
+        }
+        // Center
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 40, 0, 2 * Math.PI);
+        ctx.fillStyle = "yellow";
+        ctx.fill();
+        ctx.stroke();
+        
+        ctx.fillStyle = "white";
+        ctx.font = "bold 30px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("നിങ്ങൾ വിജയിച്ചു!", 200, 450);
+    }
+
+    function draw() {
+        if (!gameRunning) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Road
+        ctx.fillStyle = "#333";
+        ctx.fillRect(0, 0, 400, 600);
+        ctx.strokeStyle = "rgba(255,255,255,0.3)";
+        ctx.setLineDash([40, 20]);
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(200, 0); ctx.lineTo(200, 600); ctx.stroke();
+
+        // Player
+        drawCar(carX, carY, "#00ccff", true);
+
+        // Enemies
+        enemies.forEach((enemy, index) => {
+            enemy.y += enemy.speed;
+            drawCar(enemy.x, enemy.y, enemy.color, false);
+
+            // Crash
+            if (carX < enemy.x + enemy.w && carX + 40 > enemy.x && carY < enemy.y + enemy.h && carY + 75 > enemy.y) {
+                gameOver(false);
+            }
+
+            if (enemy.y > 600) {
+                enemies.splice(index, 1);
+                score += 100;
+                document.getElementById("score-val").innerText = score;
+            }
+        });
+
+        if (score >= levelConfigs[level].target) {
+            if (level === 3) gameOver(true, true); // ഫൈനൽ വിജയം
+            else gameOver(true, false); // ലെവൽ വിജയം
+        } else {
+            spawnEnemy();
+            requestAnimationFrame(draw);
+        }
+    }
+
+    function startGame() {
+        gameRunning = true;
+        menu.style.display = "none";
+        draw();
+    }
+
+    function gameOver(win, final) {
+        gameRunning = false;
+        menu.style.display = "block";
+        document.getElementById("startBtn").style.display = "none";
+        
+        if (win) {
+            if (final) {
+                document.getElementById("menuTitle").innerText = "അത്യുജ്ജ്വല വിജയം! 🎉";
+                document.getElementById("menuMsg").innerText = "നിങ്ങൾ എല്ലാ ലെവലുകളും പൂർത്തിയാക്കി!";
+                document.getElementById("nextBtn").style.display = "none";
+                document.getElementById("retryBtn").style.display = "inline-block";
+                document.getElementById("retryBtn").innerText = "ആദ്യം മുതൽ കളിക്കാം";
+                level = 0; // Restart set
+                drawVictoryFlower();
+            } else {
+                document.getElementById("menuTitle").innerText = "ലെവൽ " + level + " ജയിച്ചു! 👍";
+                document.getElementById("menuMsg").innerText = "അടുത്ത ലെവലിലേക്ക് പോകാൻ തയ്യാറാണോ?";
+                document.getElementById("nextBtn").style.display = "inline-block";
+                document.getElementById("retryBtn").style.display = "inline-block";
+                document.getElementById("retryBtn").innerText = "ഈ ലെവൽ വീണ്ടും കളിക്കാം";
+            }
+        } else {
+            document.getElementById("menuTitle").innerText = "ഔട്ടായി! 💥";
+            document.getElementById("menuMsg").innerText = "സാരമില്ല, വീണ്ടും ശ്രമിക്കൂ.";
+            document.getElementById("nextBtn").style.display = "none";
+            document.getElementById("retryBtn").style.display = "inline-block";
+            document.getElementById("retryBtn").innerText = "Try Again";
+        }
+    }
+
+    function resetGame() {
+        if (level === 0) level = 1; 
+        score = 0; carX = 180; enemies = []; 
+        updateUI();
+        startGame();
+    }
+
+    function nextLevel() {
+        level++;
+        score = 0; carX = 180; enemies = [];
+        updateUI();
+        startGame();
+    }
+
+    function updateUI() {
+        document.getElementById("level-num").innerText = level;
+        document.getElementById("score-val").innerText = "0";
+        document.getElementById("target-val").innerText = levelConfigs[level].target;
+        document.getElementById("menuMsg").innerText = "ലക്ഷ്യം: " + levelConfigs[level].target + " പോയിന്റ്";
+    }
+</script>
+
+</body>
+</html>
